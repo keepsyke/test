@@ -273,6 +273,14 @@
       color: var(--primary);
     }
 
+    .export-actions {
+      margin-top: 18px;
+    }
+
+    .export-actions button {
+      width: 100%;
+    }
+
     .empty-state {
       display: grid;
       min-height: 320px;
@@ -851,9 +859,11 @@
     function calculateSystem(input) {
       const totalRisers = input.waterRisers + input.heatRisers;
       const terminalBoxes = totalRisers * input.floors;
-      const converters = Math.max(1, Math.ceil(totalRisers / 8));
+      const buses = Math.max(1, Math.ceil(totalRisers / 8));
+      const converters = buses;
       const cableLength = Math.ceil((((input.floors * 3) * 1.2) * totalRisers) + 100);
-      const repeaters = Math.ceil(cableLength / 1000);
+      // Каждая шина требует собственных повторителей на каждые 1000 м трассы.
+      const repeaters = buses * Math.ceil(cableLength / 1000);
 
       const power = calculatePowerSupplies({
         floors: input.floors,
@@ -902,6 +912,7 @@
         totals: {
           totalRisers,
           terminalBoxes,
+          buses,
           converters,
           cableLength,
           repeaters,
@@ -996,6 +1007,7 @@
           ${renderSummaryCard('Счётчики воды', result.input.waterMeters)}
           ${renderSummaryCard('Теплосчётчики', result.input.heatMeters)}
           ${renderSummaryCard('Кабель', result.totals.cableLength + ' м')}
+          ${renderSummaryCard('Шины RS-485', result.totals.buses)}
           ${renderSummaryCard('ПО', result.software)}
           ${renderSummaryCard('Блоки питания', formatNumber(result.totals.powerSupplies) + ' шт.')}
           ${renderSummaryCard('Повторители UT-520', formatNumber(result.totals.repeaters) + ' шт.')}
@@ -1009,7 +1021,37 @@
         <div class="cards">
           ${result.equipment.map(renderEquipmentCard).join('')}
         </div>
+
+        <div class="export-actions">
+          <button class="btn-secondary" type="button" id="exportExcelButton">Выгрузить в Excel</button>
+        </div>
       `;
+
+      document.getElementById('exportExcelButton').addEventListener('click', () => exportToExcel(result));
+    }
+
+    function exportToExcel(result) {
+      const rows = result.equipment.map(item => ({
+        article: item.article,
+        name: item.name,
+        quantity: item.quantity
+      }));
+
+      const tableRows = rows.map(row => `
+        <tr>
+          <td>${escapeHtml(row.article)}</td>
+          <td>${escapeHtml(row.name)}</td>
+          <td>${escapeHtml(String(row.quantity))}</td>
+        </tr>
+      `).join('');
+
+      const workbook = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><meta http-equiv="Content-Type" content="application/vnd.ms-excel; charset=UTF-8"><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>Подбор оборудования</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--><style>table{border-collapse:collapse;font-family:Arial,sans-serif;font-size:11pt}th,td{border:1px solid #BFBFBF;padding:6px;vertical-align:top}th{font-weight:bold;text-align:left;background:#F2F2F2}</style></head><body><table><thead><tr><th>Код</th><th>Описание</th><th>Кол-во, шт.</th></tr></thead><tbody>${tableRows}</tbody></table></body></html>`;
+      const blob = new Blob(['\ufeff', workbook], { type: 'application/vnd.ms-excel;charset=utf-8' });
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = 'Подбор оборудования АСКУВТ.xls';
+      link.click();
+      URL.revokeObjectURL(link.href);
     }
 
     function renderSummaryCard(label, value) {
